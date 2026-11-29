@@ -11,6 +11,9 @@ services:
     volumes:
       - ./docker/envoy/envoy.yaml:/etc/envoy/envoy.yaml
     restart: on-failure
+    # Only the public proxy joins the shared network. The other services stay
+    # on bigcapital_network so names such as mysql and redis cannot collide
+    # with the other apps attached to proxy-network.
     networks: [bigcapital_network, proxy-network]
 
   webapp:
@@ -19,7 +22,7 @@ services:
     restart: on-failure
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
-    networks: [bigcapital_network, proxy-network]
+    networks: [bigcapital_network]
 
   server:
     container_name: bigcapital-server
@@ -36,7 +39,7 @@ services:
     restart: on-failure
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
-    networks: [bigcapital_network, proxy-network]
+    networks: [bigcapital_network]
     env_file:
       - .env
     environment:
@@ -73,7 +76,7 @@ services:
       - DB_HOST=mysql
     depends_on:
       - mysql
-    networks: [bigcapital_network, proxy-network]
+    networks: [bigcapital_network]
 
   mysql:
     container_name: bigcapital-mysql
@@ -89,7 +92,7 @@ services:
       - ${DATA_DIR:-./data}/mysql:/var/lib/mysql
     expose:
       - '3306'
-    networks: [bigcapital_network, proxy-network]
+    networks: [bigcapital_network]
 
   redis:
     container_name: bigcapital-redis
@@ -100,13 +103,13 @@ services:
       - '6379'
     volumes:
       - ${DATA_DIR:-./data}/redis:/data
-    networks: [bigcapital_network, proxy-network]
+    networks: [bigcapital_network]
 
   gotenberg:
     image: gotenberg/gotenberg:7
     expose:
       - '9000'
-    networks: [bigcapital_network, proxy-network]
+    networks: [bigcapital_network]
 
   garage:
     container_name: bigcapital-garage
@@ -123,7 +126,7 @@ services:
     expose:
       - '3900'
       - '3903'
-    networks: [bigcapital_network, proxy-network]
+    networks: [bigcapital_network]
 
   clickhouse:
     container_name: bigcapital-clickhouse
@@ -137,7 +140,7 @@ services:
       - '8123'
     volumes:
       - ${DATA_DIR:-./data}/clickhouse:/var/lib/clickhouse
-    networks: [bigcapital_network, proxy-network]
+    networks: [bigcapital_network]
 
   # Auto-updates the containers labelled "com.centurylinklabs.watchtower.enable=true"
   # (webapp and server) by polling the registry for newer :latest images.
@@ -146,10 +149,13 @@ services:
     container_name: bigcapital-auto-update
     image: containrrr/watchtower:1.7.1
     restart: on-failure
+    environment:
+      # Image 1.7.1 defaults to API 1.25. This engine rejects anything below 1.44.
+      - DOCKER_API_VERSION=1.44
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     command: --label-enable --cleanup --interval ${AUTO_UPDATE_INTERVAL:-3600}
-    networks: [bigcapital_network, proxy-network]
+    networks: [bigcapital_network]
 
 # Networks
 networks:

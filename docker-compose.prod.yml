@@ -75,7 +75,8 @@ services:
       # Migrations run inside the compose network, not on the host.
       - DB_HOST=mysql
     depends_on:
-      - mysql
+      mysql:
+        condition: service_healthy
     networks: [bigcapital_network]
 
   mysql:
@@ -92,6 +93,18 @@ services:
       - ${DATA_DIR:-./data}/mysql:/var/lib/mysql
     expose:
       - '3306'
+    # Port 3306 opens before the first-boot account setup finishes. Migration
+    # waits for this check, which requires a successful login.
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -ubigcapital -p\"$$MYSQL_PASSWORD\" --silent",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
     networks: [bigcapital_network]
 
   redis:

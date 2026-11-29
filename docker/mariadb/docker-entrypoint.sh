@@ -14,5 +14,6 @@ if [ -n "$MYSQL_DATABASE" ]; then
     sed -i "s/{MYSQL_DATABASE}/$MYSQL_DATABASE/g" /scripts/init.sql
 fi
 
-# Execute SQL file
-mysql -u root -p$MYSQL_ROOT_PASSWORD < /scripts/init.sql
+# The official entrypoint runs this during first boot, over the local socket,
+# after it has set the root password. Quote the password so it is one argument.
+mysql --protocol=socket -uroot -p"${MYSQL_ROOT_PASSWORD}" < /scripts/init.sql

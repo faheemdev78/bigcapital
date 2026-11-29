@@ -1,25 +1,3 @@
-# This is a production version of the Bigcapital docker-compose.yml file.
-#
-# Environment strategy:
-# - `.env` (next to this file) is the single source of truth. Services that
-#   consume application settings load it via `env_file`, so adding a new
-#   variable only requires documenting it in `.env.example` — no changes here.
-# - `environment` only contains values that must differ inside the compose
-#   network (service hostnames/ports), required-secret guards, and defaults
-#   that cannot be expressed in the application config.
-# - Infra-only values (DB_ROOT_PASSWORD, PUBLIC_PROXY_*, GARAGE_*, etc.) are
-#   read by their own services through `${...}` interpolation.
-#
-# Data:
-# MariaDB, Redis, Garage (the S3 bucket), and ClickHouse store their files in
-# ${DATA_DIR:-./data} on the host. These are bind mounts, not Docker volumes,
-# so `docker compose down -v`, `docker rm -v`, and removing containers leave
-# the files in place. The directory is gitignored. Point DATA_DIR somewhere
-# outside this repo (for example /var/lib/bigcapital) if the checkout itself
-# may be deleted.
-
-version: '3.3'
-
 services:
   proxy:
     image: envoyproxy/envoy:v1.30-latest
@@ -33,8 +11,7 @@ services:
     volumes:
       - ./docker/envoy/envoy.yaml:/etc/envoy/envoy.yaml
     restart: on-failure
-    networks:
-      - bigcapital_network
+    networks: [bigcapital_network, proxy-network]
 
   webapp:
     container_name: bigcapital-webapp
@@ -42,8 +19,7 @@ services:
     restart: on-failure
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
-    networks:
-      - bigcapital_network
+    networks: [bigcapital_network, proxy-network]
 
   server:
     container_name: bigcapital-server
@@ -85,6 +61,7 @@ services:
       - THROTTLE_GLOBAL_LIMIT=${THROTTLE_GLOBAL_LIMIT:-300}
       - THROTTLE_AUTH_TTL=${THROTTLE_AUTH_TTL:-60000}
       - THROTTLE_AUTH_LIMIT=${THROTTLE_AUTH_LIMIT:-30}
+    networks: [bigcapital_network, proxy-network]
 
   database_migration:
     container_name: bigcapital-database-migration
@@ -98,8 +75,7 @@ services:
       - DB_HOST=mysql
     depends_on:
       - mysql
-    networks:
-      - bigcapital_network
+    networks: [bigcapital_network, proxy-network]
 
   mysql:
     container_name: bigcapital-mysql
@@ -115,8 +91,7 @@ services:
       - ${DATA_DIR:-./data}/mysql:/var/lib/mysql
     expose:
       - '3306'
-    networks:
-      - bigcapital_network
+    networks: [bigcapital_network, proxy-network]
 
   redis:
     container_name: bigcapital-redis
@@ -127,15 +102,13 @@ services:
       - '6379'
     volumes:
       - ${DATA_DIR:-./data}/redis:/data
-    networks:
-      - bigcapital_network
+    networks: [bigcapital_network, proxy-network]
 
   gotenberg:
     image: gotenberg/gotenberg:7
     expose:
       - '9000'
-    networks:
-      - bigcapital_network
+    networks: [bigcapital_network, proxy-network]
 
   garage:
     container_name: bigcapital-garage
@@ -152,8 +125,7 @@ services:
     expose:
       - '3900'
       - '3903'
-    networks:
-      - bigcapital_network
+    networks: [bigcapital_network, proxy-network]
 
   clickhouse:
     container_name: bigcapital-clickhouse
@@ -167,8 +139,7 @@ services:
       - '8123'
     volumes:
       - ${DATA_DIR:-./data}/clickhouse:/var/lib/clickhouse
-    networks:
-      - bigcapital_network
+    networks: [bigcapital_network, proxy-network]
 
   # Auto-updates the containers labelled "com.centurylinklabs.watchtower.enable=true"
   # (webapp and server) by polling the registry for newer :latest images.
@@ -180,10 +151,11 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     command: --label-enable --cleanup --interval ${AUTO_UPDATE_INTERVAL:-3600}
-    networks:
-      - bigcapital_network
+    networks: [bigcapital_network, proxy-network]
 
 # Networks
 networks:
+  proxy-network:
+    external: true
   bigcapital_network:
     driver: bridge

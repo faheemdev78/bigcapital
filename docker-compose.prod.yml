@@ -9,6 +9,14 @@
 #   that cannot be expressed in the application config.
 # - Infra-only values (DB_ROOT_PASSWORD, PUBLIC_PROXY_*, GARAGE_*, etc.) are
 #   read by their own services through `${...}` interpolation.
+#
+# Data:
+# MariaDB, Redis, Garage (the S3 bucket), and ClickHouse store their files in
+# ${DATA_DIR:-./data} on the host. These are bind mounts, not Docker volumes,
+# so `docker compose down -v`, `docker rm -v`, and removing containers leave
+# the files in place. The directory is gitignored. Point DATA_DIR somewhere
+# outside this repo (for example /var/lib/bigcapital) if the checkout itself
+# may be deleted.
 
 version: '3.3'
 
@@ -104,7 +112,7 @@ services:
       - MYSQL_PASSWORD=${DB_PASSWORD}
       - MYSQL_ROOT_PASSWORD=${DB_ROOT_PASSWORD}
     volumes:
-      - mysql:/var/lib/mysql
+      - ${DATA_DIR:-./data}/mysql:/var/lib/mysql
     expose:
       - '3306'
     networks:
@@ -118,7 +126,7 @@ services:
     expose:
       - '6379'
     volumes:
-      - redis:/data
+      - ${DATA_DIR:-./data}/redis:/data
     networks:
       - bigcapital_network
 
@@ -140,7 +148,7 @@ services:
     volumes:
       - ./docker/garage/garage.toml:/etc/garage.toml
       - ./docker/garage/setup.sh:/garage-setup/setup.sh
-      - garage:/var/lib/garage
+      - ${DATA_DIR:-./data}/garage:/var/lib/garage
     expose:
       - '3900'
       - '3903'
@@ -158,7 +166,7 @@ services:
     expose:
       - '8123'
     volumes:
-      - clickhouse:/var/lib/clickhouse
+      - ${DATA_DIR:-./data}/clickhouse:/var/lib/clickhouse
     networks:
       - bigcapital_network
 
@@ -174,24 +182,6 @@ services:
     command: --label-enable --cleanup --interval ${AUTO_UPDATE_INTERVAL:-3600}
     networks:
       - bigcapital_network
-
-# Volumes
-volumes:
-  mysql:
-    name: bigcapital_prod_mysql
-    driver: local
-
-  redis:
-    name: bigcapital_prod_redis
-    driver: local
-
-  garage:
-    name: bigcapital_prod_garage
-    driver: local
-
-  clickhouse:
-    name: bigcapital_prod_clickhouse
-    driver: local
 
 # Networks
 networks:

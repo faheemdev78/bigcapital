@@ -48,6 +48,9 @@ LICENSE
 .env.*
 !.env.example
 
+# Persistent production data (host bind mounts)
+data/
+
 # Logs
 *.log
 logs/

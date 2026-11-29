@@ -1,0 +1,157 @@
+# Full development stack. Every process runs in a container.
+# The API (Nest --watch) and the website (Vite) mount this repository,
+# so saving a file reloads the running container.
+#
+#   docker compose -f dev.yml up --build
+#
+# Open http://192.168.88.11:4000
+#
+# Stop a previously started docker-compose.yml stack first. Both files use
+# the same MariaDB, Redis, Garage, and ClickHouse volumes.
+
+services:
+  mariadb:
+    build:
+      context: ./docker/mariadb
+    environment:
+      - MYSQL_DATABASE=${SYSTEM_DB_NAME}
+      - MYSQL_USER=${DB_USER}
+      - MYSQL_PASSWORD=${DB_PASSWORD}
+      - MYSQL_ROOT_PASSWORD=${DB_ROOT_PASSWORD}
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+    restart: unless-stopped
+
+  redis:
+    build:
+      context: ./docker/redis
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  gotenberg:
+    image: gotenberg/gotenberg:7
+    restart: unless-stopped
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    environment:
+      - CLICKHOUSE_USER=${CLICKHOUSE_USER:-default}
+      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-}
+      - CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=${CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT:-1}
+      - CLICKHOUSE_DB=${CLICKHOUSE_DATABASE:-bigcapital_analytics}
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+    restart: unless-stopped
+
+  garage:
+    image: dxflrs/garage:v1.3.1
+    environment:
+      - GARAGE_CONFIG_FILE=/etc/garage.toml
+      - GARAGE_RPC_SECRET=${GARAGE_RPC_SECRET}
+      - GARAGE_ADMIN_TOKEN=${GARAGE_ADMIN_TOKEN}
+    volumes:
+      - ./docker/garage/garage.toml:/etc/garage.toml
+      - ./docker/garage/setup.sh:/garage-setup/setup.sh
+      - garage:/var/lib/garage
+    restart: unless-stopped
+
+  bootstrap:
+    build:
+      context: ./docker/dev
+    env_file:
+      - .env
+    environment:
+      HUSKY: "0"
+    volumes:
+      - .:/app
+      - dev_node_modules:/app/node_modules
+    command: ["sh", "/app/docker/dev/bootstrap.sh"]
+    restart: "no"
+
+  server:
+    build:
+      context: ./docker/dev
+    env_file:
+      - .env
+    environment:
+      HUSKY: "0"
+      NODE_ENV: development
+      PORT: "3000"
+      DB_HOST: mariadb
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      QUEUE_HOST: redis
+      QUEUE_PORT: "6379"
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PORT: "8123"
+      S3_ENDPOINT: http://garage:3900
+      GOTENBERG_URL: http://gotenberg:3000
+      GOTENBERG_DOCS_URL: http://server:3000/public/
+      BASE_URL: http://192.168.88.11:4000
+      CHOKIDAR_USEPOLLING: "true"
+      WATCHPACK_POLLING: "true"
+      TSC_WATCHFILE: PriorityPollingInterval
+      TSC_WATCHDIRECTORY: DynamicPriorityPolling
+    volumes:
+      - .:/app
+      - dev_node_modules:/app/node_modules
+    command: ["sh", "/app/docker/dev/server.sh"]
+    init: true
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  webapp:
+    build:
+      context: ./docker/dev
+    environment:
+      HUSKY: "0"
+      PORT: "4000"
+      VITE_API_PROXY_TARGET: http://server:3000
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - .:/app
+      - dev_node_modules:/app/node_modules
+    command: ["sh", "/app/docker/dev/webapp.sh"]
+    ports:
+      - "4000:4000"
+    init: true
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      server:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  mysql:
+    name: bigcapital_dev_mysql
+  redis:
+    name: bigcapital_dev_redis
+  garage:
+    name: bigcapital_dev_garage
+  clickhouse:
+    name: bigcapital_dev_clickhouse
+  dev_node_modules:
+    name: bigcapital_dev_node_modules

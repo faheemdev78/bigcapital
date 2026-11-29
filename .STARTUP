@@ -1,0 +1,134 @@
+Run these from the repo root on the server: /data/projects/bigcapital
+
+One .env is used by both stacks. Keep the Docker network hostnames in it
+(S3_ENDPOINT=http://garage:3900, GOTENBERG_URL=http://gotenberg:3000,
+GOTENBERG_DOCS_URL=http://server:3000/public/). dev.yml overrides the values
+that differ for development, including BASE_URL.
+
+Required before the first start:
+
+    openssl rand -base64 48    # APP_JWT_SECRET
+    openssl rand -base64 32    # CLICKHOUSE_PASSWORD
+    openssl rand -hex 32       # GARAGE_RPC_SECRET
+    openssl rand -base64 32    # GARAGE_ADMIN_TOKEN
+
+Leave MAIL_*, Google, Plaid, OpenAI, and both Stripe blocks empty.
+SIGNUP_EMAIL_CONFIRMATION=false. Do not set the Stripe billing keys on a
+self-hosted server.
+
+The signup progress screen always mentions an email link. That text is fixed.
+With confirmation off, no link is sent. Ignore the log line
+"ECONNREFUSED 127.0.0.1:587".
+
+If the system disk / fills up during a build:
+
+    /data/projects/bigcapital/docker/prune-docker-cache.sh
+
+That removes Docker build cache only. It does not delete databases or Garage files.
+
+
+## 1. Development containers
+
+File: dev.yml
+URL:  http://192.168.88.11:4000
+
+The API (Nest watch) and the website (Vite) run in containers with this
+repository mounted, so saving a file reloads them. MariaDB, Redis, Gotenberg,
+Garage, and ClickHouse are containers too. Nothing is started on the host.
+
+Do not run docker-compose.yml at the same time. It uses the same development
+volumes.
+
+Start (add --build only when a Dockerfile changed):
+
+    docker compose -f dev.yml up -d
+
+Follow the first boot:
+
+    docker compose -f dev.yml logs -f bootstrap server webapp
+
+The first boot installs dependencies inside the container and takes a while.
+Later starts reuse that install.
+
+Garage has no shell. Create the bucket and keys with:
+
+    sh docker/garage/bootstrap.sh dev.yml
+
+Put the printed S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY into .env, then
+reload the API so it reads them:
+
+    docker compose -f dev.yml up -d --force-recreate --no-deps server
+
+Open http://192.168.88.11:4000 and choose Sign up. The first user is the
+owner of that organization and receives the Admin role. Leave the setup
+screen up for several minutes while the company database is created, then
+refresh. "Unknown database 'bigcapital_tenant_...'" in the API log during
+that wait is normal.
+
+Stop, keep the data:
+
+    docker compose -f dev.yml down
+
+Test again from scratch. This deletes the development database, Redis,
+Garage, ClickHouse, and the installed dependencies. It does not delete
+production data under ./data:
+
+    docker compose -f dev.yml down -v
+    docker compose -f dev.yml up -d
+    sh docker/garage/bootstrap.sh dev.yml
+
+Copy the new S3 keys into .env, then recreate the server as above. The old
+keys are useless after Garage's volume is removed.
+
+
+## 2. Production containers
+
+File: docker-compose.prod.yml
+URL:  http://192.168.88.11
+
+This runs the published images bigcapitalhq/server:latest and
+bigcapitalhq/webapp:latest behind Envoy on port 80. Editing files in this
+folder does not change the running app.
+
+In .env set:
+
+    BASE_URL=http://192.168.88.11
+    DATA_DIR=/var/lib/bigcapital
+
+Leave DATA_DIR unset to store files in ./data instead. ./data is gitignored.
+
+MariaDB, Redis, Garage, and ClickHouse are bind-mounted on the host under
+that directory:
+
+    mysql/        system database and every organization database
+    garage/       uploaded files
+    redis/        job queue
+    clickhouse/   analytics, if enabled
+
+docker compose -f docker-compose.prod.yml down -v does not delete those
+folders. Deleting the directory, or deleting the git checkout when the
+directory is ./data, does.
+
+Start:
+
+    docker compose -f docker-compose.prod.yml up -d
+
+The database_migration container creates the tables and then exits.
+
+Create the bucket and keys:
+
+    sh docker/garage/bootstrap.sh docker-compose.prod.yml
+
+Put S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY into .env, then reload the API:
+
+    docker compose -f docker-compose.prod.yml up -d --force-recreate --no-deps server
+
+Sign up at http://192.168.88.11. The first user is the organization owner
+and Admin. The company database takes several minutes to build.
+
+Stop, keep the data:
+
+    docker compose -f docker-compose.prod.yml down
+
+Do not run this stack and dev.yml at the same time if both point Garage or
+MariaDB at the same files.

@@ -56,6 +56,13 @@ export default defineConfig(({ mode }) => {
     server: {
       host: true,
       port,
+      // Docker Desktop on macOS does not deliver filesystem events into the
+      // container. Set CHOKIDAR_USEPOLLING=true (dev.yml does) so Vite reloads
+      // when a file is saved on the host.
+      watch:
+        process.env.CHOKIDAR_USEPOLLING === 'true'
+          ? { usePolling: true, interval: 300 }
+          : undefined,
       proxy: {
         '/api': {
           target: env.VITE_API_PROXY_TARGET || 'http://localhost:3000',

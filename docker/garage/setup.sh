@@ -2,9 +2,10 @@
 #
 # One-time bootstrap for the Garage server.
 #
-# Run inside the running container:
-#   docker compose exec server bash /garage-setup/setup.sh
-#   (or: docker compose exec garage bash /garage-setup/setup.sh)
+# The Garage image has no shell, so this file cannot be executed inside it.
+# From the repo root, run the host helper instead:
+#   sh docker/garage/bootstrap.sh
+#   sh docker/garage/bootstrap.sh dev.yml
 #
 # Prerequisites (set in the compose file / .env):
 #   GARAGE_RPC_SECRET   must match the node's RPC secret.
@@ -76,7 +77,7 @@ if ${GARAGE_BIN} key list | grep -qw bigcapital; then
   SECRET_KEY=""
 else
   echo "==> Creating access key 'bigcapital'..."
-  OUT=$(${GARAGE_BIN} key create --name bigcapital)
+  OUT=$(${GARAGE_BIN} key create bigcapital)
   KEY_ID=$(echo "${OUT}" | awk '/Key ID/{print $NF}' | head -n1)
   SECRET_KEY=$(echo "${OUT}" | awk '/Secret key/{print $NF}' | head -n1)
   echo "    Key ID: ${KEY_ID}"
@@ -92,7 +93,7 @@ fi
 
 # Allow the key to read/write the bucket.
 echo "==> Allowing key 'bigcapital' on bucket '${S3_BUCKET}'..."
-${GARAGE_BIN} bucket allow --read --write --owner --key bigcapital --bucket "${S3_BUCKET}"
+${GARAGE_BIN} bucket allow --read --write --owner --key bigcapital "${S3_BUCKET}"
 
 echo ""
 echo "================================================================"

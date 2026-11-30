@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import Knex from 'knex';
 import { knexSnakeCaseMappers } from 'objection';
 import { DATE_ONLY_COLUMNS_OPTIONS } from '@/common/constants/database.constants';
+import { tenantMigrationSource } from '@/database/tenant/migration-source';
 
 @Injectable()
 export abstract class BaseCommand extends CommandRunner {
@@ -35,6 +36,13 @@ export abstract class BaseCommand extends CommandRunner {
     });
   }
 
+  protected tenantMigrationsDirectory(): string {
+    return (
+      this.configService.get('tenantDatabase.migrationsDir') ||
+      './src/database/tenant/migrations'
+    );
+  }
+
   protected initTenantKnex(organizationId: string = ''): any {
     return Knex({
       client: this.configService.get('tenantDatabase.client'),
@@ -48,10 +56,11 @@ export abstract class BaseCommand extends CommandRunner {
         ...DATE_ONLY_COLUMNS_OPTIONS,
       },
       migrations: {
-        directory:
-          this.configService.get('tenantDatabase.migrationsDir') ||
-          './src/database/migrations',
-        loadExtensions: ['.js'],
+        // Directory and loadExtensions cannot be set alongside migrationSource.
+        // Knex would drop the source and look only for .js files.
+        migrationSource: tenantMigrationSource(
+          this.tenantMigrationsDirectory(),
+        ),
       },
       seeds: {
         directory:

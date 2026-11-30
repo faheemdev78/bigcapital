@@ -1,5 +1,8 @@
-import { trim } from 'lodash';
-
 export const castCommaListEnvVarToArray = (envVar: string): Array<string> => {
-  return envVar ? envVar?.split(',')?.map(trim) : [];
+  if (!envVar) return [];
+
+  return envVar
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
 };

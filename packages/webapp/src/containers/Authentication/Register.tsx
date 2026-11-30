@@ -7,6 +7,7 @@ import {
   AuthFooterLink,
   AuthInsiderCard,
 } from './_components';
+import { AuthNotFound } from './AuthNotFound';
 import { useAuthMetaBoot } from './AuthMetaBoot';
 import { GoogleAuthSection } from './GoogleAuthButton';
 import { RegisterForm } from './RegisterForm';
@@ -34,7 +35,11 @@ const initialValues: RegisterValues = {
 export function RegisterUserForm() {
   const { mutateAsync: authLoginMutate } = useAuthLogin();
   const { mutateAsync: authRegisterMutate } = useAuthRegister();
-  const { googleEnabled } = useAuthMetaBoot();
+  const { googleEnabled, signupDisabled } = useAuthMetaBoot();
+
+  if (signupDisabled) {
+    return <AuthNotFound />;
+  }
 
   const handleSubmit = (
     values: RegisterValues,

@@ -88,6 +88,7 @@ export function CreateWorkspaceStepper({
       <Stepper.Step label={intl.get('create_workspace.steps.building')}>
         <BuildingWorkspaceStep
           jobId={createdWorkspace?.jobId}
+          organizationId={createdWorkspace?.organizationId}
           onComplete={handleBuildingComplete}
         />
       </Stepper.Step>

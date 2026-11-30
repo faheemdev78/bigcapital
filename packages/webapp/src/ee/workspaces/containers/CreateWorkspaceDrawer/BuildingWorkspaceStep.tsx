@@ -4,29 +4,49 @@ import { x } from '@xstyled/emotion';
 import React, { useEffect } from 'react';
 import { FormattedMessage as T } from '@/components';
 import { NS } from '@/constants/classes';
+import { useWorkspaces } from '@/ee/workspaces/hooks/query';
 import { useJob } from '@/hooks/query';
 import { useIsDarkMode } from '@/hooks/useDarkMode';
 
 interface BuildingWorkspaceStepProps {
   jobId?: string;
+  organizationId?: string;
   onComplete: () => void;
 }
 
 export default function BuildingWorkspaceStep({
   jobId,
+  organizationId,
   onComplete,
 }: BuildingWorkspaceStepProps) {
   const isDarkMode = useIsDarkMode();
 
-  const { data: jobState, isFetching: isJobFetching } = useJob(jobId, {
+  const { data: jobState } = useJob(jobId, {
     refetchInterval: 2000,
     enabled: !!jobId,
   });
+  const { data: workspaces } = useWorkspaces({
+    refetchInterval: 2000,
+    enabled: !!organizationId,
+  });
 
-  const isRunning = jobState?.isRunning;
-  const isWaiting = jobState?.isWaiting;
-  const isFailed = jobState?.isFailed;
-  const isCompleted = jobState?.isCompleted;
+  const jobRecord = jobState as
+    | {
+        isCompleted?: boolean;
+        isFailed?: boolean;
+        is_completed?: boolean;
+        is_failed?: boolean;
+      }
+    | undefined;
+  const isFailed = Boolean(jobRecord?.isFailed ?? jobRecord?.is_failed);
+  const isJobCompleted = Boolean(
+    jobRecord?.isCompleted ?? jobRecord?.is_completed,
+  );
+  const isWorkspaceReady = Boolean(
+    workspaces?.find((workspace) => workspace.organizationId === organizationId)
+      ?.isReady,
+  );
+  const isCompleted = isJobCompleted || isWorkspaceReady;
 
   useEffect(() => {
     if (isCompleted) {

@@ -4,10 +4,9 @@ import { events } from '@/common/events/events';
 import { ServiceError } from '@/modules/Items/ServiceError';
 import { SystemUser } from '@/modules/System/models/SystemUser';
 import { TenantsManagerService } from '@/modules/TenantDBManager/TenantsManager';
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { isEmpty } from 'class-validator';
 import { AuthSignupDto } from '../dtos/AuthSignup.dto';
 import {
   IAuthSignedUpEventPayload,
@@ -175,16 +174,15 @@ export class AuthSignupService {
     // Can't continue if the signup is not disabled.
     if (!signupRestrictions.disabled) return;
 
-    // Validate the allowed email addresses and domains.
-    if (
-      !isEmpty(signupRestrictions.allowedEmails) ||
-      !isEmpty(signupRestrictions.allowedDomains)
-    ) {
-      const emailDomain = email.split('@').pop();
-      const isAllowedEmail =
-        signupRestrictions.allowedEmails.indexOf(email) !== -1;
+    const allowedEmails = signupRestrictions.allowedEmails ?? [];
+    const allowedDomains = signupRestrictions.allowedDomains ?? [];
 
-      const isAllowedDomain = signupRestrictions.allowedDomains.some(
+    // Validate the allowed email addresses and domains.
+    if (allowedEmails.length > 0 || allowedDomains.length > 0) {
+      const emailDomain = email.split('@').pop();
+      const isAllowedEmail = allowedEmails.indexOf(email) !== -1;
+
+      const isAllowedDomain = allowedDomains.some(
         (domain) => emailDomain === domain,
       );
       if (!isAllowedEmail && !isAllowedDomain) {
@@ -198,6 +196,8 @@ export class AuthSignupService {
       throw new ServiceError(
         ERRORS.SIGNUP_RESTRICTED,
         'The sign-up is disabled',
+        null,
+        HttpStatus.NOT_FOUND,
       );
     }
   }

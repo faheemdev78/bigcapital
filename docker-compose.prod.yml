@@ -2,8 +2,10 @@ services:
   proxy:
     image: envoyproxy/envoy:v1.30-latest
     depends_on:
-      - server
-      - webapp
+      server:
+        condition: service_healthy
+      webapp:
+        condition: service_started
     ports:
       - '${PUBLIC_PROXY_PORT:-80}:80'
       # - '${PUBLIC_PROXY_SSL_PORT:-443}:443'
@@ -33,9 +35,26 @@ services:
       - mysql
       - redis
     depends_on:
-      - mysql
-      - redis
-      - garage
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      garage:
+        condition: service_started
+    # The proxy waits for this. Port 3000 opens only after Nest is listening,
+    # so a restart does not receive traffic during boot.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "require('net').connect(3000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
     restart: on-failure
     labels:
       - "com.centurylinklabs.watchtower.enable=true"

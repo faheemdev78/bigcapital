@@ -24,7 +24,9 @@ export class TenantsMigrateMakeCommand extends BaseCommand {
 
     try {
       const tenantKnex = this.initTenantKnex();
-      const migrationName = await tenantKnex.migrate.make(name);
+      const migrationName = await tenantKnex.migrate.make(name, {
+        directory: this.tenantMigrationsDirectory(),
+      });
       this.success(`Created Migration: ${migrationName}`);
     } catch (error) {
       this.exit(error);

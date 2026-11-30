@@ -36,6 +36,14 @@ static_resources:
       type: STRICT_DNS
       dns_lookup_family: V4_ONLY
       lb_policy: ROUND_ROBIN
+      # Drop the API upstream while it is restarting, then use it again once
+      # port 3000 accepts connections.
+      health_checks:
+        - timeout: 1s
+          interval: 5s
+          unhealthy_threshold: 1
+          healthy_threshold: 1
+          tcp_health_check: {}
       load_assignment:
         cluster_name: dynamic_server
         endpoints:
